@@ -148,6 +148,9 @@ globalThis.GURPS = {
       game.socket.emit('system.gurps', { type: 'setLastTargetedRoll', chatdata: data });
   },
   applyModifierDesc: async () => null,
+  ...(process.env.GCS_MODERN_OTF === '1'
+    ? { modules: { OtfModule: { applyModifierDesc: async () => null } } }
+    : {}),
   ModifierBucket: {
     modifierStack: stack,
     refresh() {},

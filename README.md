@@ -1,6 +1,10 @@
 # GGA GM Control Sheet
 
-Version 0.5.0 · For Foundry VTT 14 and GURPS 4e Game Aid 0.18.x. Requires libWrapper.
+## 0.5.1 – GGA 0.18.28 compatibility
+
+Fright Checks enforce the Rule of 14 (GURPS 4e, p. B360) through the modifier handler used by your GGA version. Earlier 0.18.x releases retain the original handler.
+
+Version 0.5.1 · For Foundry VTT 14 and GURPS 4e Game Aid 0.18.x. Requires libWrapper.
 
 View PCs and NPCs, make private GM checks, request player rolls, and apply group modifiers.
 
