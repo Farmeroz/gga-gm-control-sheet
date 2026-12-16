@@ -37,9 +37,13 @@ try {
   await cp(join(root, 'tests'), join(mod, 'tests'), { recursive: true });
   await symlink(join(root, 'node_modules'), join(mod, 'node_modules'), 'junction');
   await writeFile(join(system, 'package.json'), '{"type":"module"}');
+  const modern = native.includes('GURPS.modules.OtfModule.applyModifierDesc(');
+  const helper = modern
+    ? await readFile(join(gga, 'module/combat/targeted-roll-rules.js'), 'utf8')
+    : '';
   const start = native.indexOf('export async function doRoll(');
   if (start < 0) throw new Error('The supplied GGA roller has an unsupported source layout.');
-  await writeFile(join(system, 'module/dierolls/dieroll.js'), native.slice(start));
+  await writeFile(join(system, 'module/dierolls/dieroll.js'), helper + '\n' + native.slice(start));
   const extract = (startText, endText) => {
     const a = source.indexOf(startText),
       b = source.indexOf(endText, a);
@@ -63,8 +67,10 @@ try {
   await writeFile(
     join(system, 'module/dierolls/uncapped.js'),
     replaceOnce(
-      native.slice(start),
-      'maxtarget = (await GURPS.applyModifierDesc(actor, m.desc)) || maxtarget',
+      helper + '\n' + native.slice(start),
+      modern
+        ? 'maxtarget = (await GURPS.modules.OtfModule.applyModifierDesc(actor, m.desc)) || maxtarget'
+        : 'maxtarget = (await GURPS.applyModifierDesc(actor, m.desc)) || maxtarget',
       '// Simulate a missing cap callback.',
     ),
   );
@@ -75,7 +81,7 @@ try {
   await writeFile(
     join(system, 'module/dierolls/supplementary.js'),
     replaceOnce(
-      native.slice(start),
+      helper + '\n' + native.slice(start),
       'ChatMessage.create(messageData, options)',
       "ChatMessage.create({...messageData, rolls:[], content:'Supplementary native message'}, options); ChatMessage.create(messageData, options)",
     ),
@@ -106,6 +112,7 @@ try {
   ];
   const run = spawnSync(process.execPath, ['--test', ...files.map((f) => join(mod, 'tests', f))], {
     cwd: mod,
+    env: { ...process.env, GCS_MODERN_OTF: modern ? '1' : '0' },
     stdio: 'inherit',
   });
   process.exitCode = run.status ?? 1;

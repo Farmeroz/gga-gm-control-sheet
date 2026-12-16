@@ -21,7 +21,7 @@ export function initialiseRollAdapters() {
     throw new Error('Install and enable libWrapper to use GM Control Sheet rolls.');
   const required = [
     GURPS.ModifierBucket?.applyMods,
-    GURPS.applyModifierDesc,
+    GURPS.modules?.OtfModule?.applyModifierDesc ?? GURPS.applyModifierDesc,
     GURPS.setLastTargetedRoll,
     ChatMessage.getSpeaker,
     ChatMessage.create,
@@ -42,21 +42,27 @@ export function initialiseRollAdapters() {
       modifierContexts.set(result, context);
       return result;
     });
-    wrap('GURPS.applyModifierDesc', function (wrapped, actor, desc) {
-      const context = actorContexts.get(actor);
-      if (!context) return wrapped(actor, desc);
-      return (async () => {
-        if (desc === context.capDescription) {
-          context.capUsed = true;
-          return context.cap;
-        }
-        const cap = await wrapped(context.actor, desc);
-        if (cap && (!Number.isFinite(cap) || cap <= 0))
-          throw new Error('GGA returned an unsupported target limit.');
-        if (context.fright && cap) context.cap = Math.min(context.cap, cap);
-        return cap && context.fright ? context.cap : cap;
-      })();
-    });
+    // Since 0.18.28 the roller calls the module directly, bypassing the global alias.
+    wrap(
+      typeof GURPS.modules?.OtfModule?.applyModifierDesc === 'function'
+        ? 'GURPS.modules.OtfModule.applyModifierDesc'
+        : 'GURPS.applyModifierDesc',
+      function (wrapped, actor, desc) {
+        const context = actorContexts.get(actor);
+        if (!context) return wrapped(actor, desc);
+        return (async () => {
+          if (desc === context.capDescription) {
+            context.capUsed = true;
+            return context.cap;
+          }
+          const cap = await wrapped(context.actor, desc);
+          if (cap && (!Number.isFinite(cap) || cap <= 0))
+            throw new Error('GGA returned an unsupported target limit.');
+          if (context.fright && cap) context.cap = Math.min(context.cap, cap);
+          return cap && context.fright ? context.cap : cap;
+        })();
+      },
+    );
     wrap('ChatMessage.getSpeaker', function (wrapped, options = {}) {
       const context = actorContexts.get(options.actor);
       if (!context) return wrapped(options);
