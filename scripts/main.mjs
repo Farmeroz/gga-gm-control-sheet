@@ -71,6 +71,7 @@ Hooks.once('ready', () => {
   reconcileResponses().catch((error) => log.error('Request tracking', error));
 });
 for (const hook of [
+  'gga-wallet-assistant.changed',
   'updateWorldTime',
   'updateActor',
   'updateToken',
