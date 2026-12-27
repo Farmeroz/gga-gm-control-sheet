@@ -41,6 +41,11 @@ import {
   manageCastingEffects,
 } from './casting-effects.mjs';
 
+function walletApi() {
+  const mod = globalThis.game?.modules?.get?.('gga-wallet-assistant');
+  return mod?.active && mod.api?.finances ? mod.api : null;
+}
+const shown = (columns) => (walletApi() ? columns : columns.filter((c) => !c.startsWith('funds')));
 const App = foundry.applications.api.ApplicationV2;
 const collection = (value) => value?.contents || Array.from(value || []);
 const icon = (name, text) =>
@@ -246,7 +251,7 @@ export class GMControlSheet extends App {
   }
   async _renderHTML(context) {
     const { visible, rendered, active } = context;
-    const layout = tableLayout(this.prefs.columns);
+    const layout = tableLayout(shown(this.prefs.columns));
     const root = document.createElement('div');
     root.className = 'gcs-root';
     root.innerHTML = `<div class="gcs-top"><div><span class="gcs-kicker">GURPS 4e · GAME MASTER</span><h2>The whole cast.  One sheet.</h2></div>
@@ -274,8 +279,14 @@ export class GMControlSheet extends App {
           '',
         )}</select></label>${btn('add', icon('user-plus', 'Add actors'))}${btn('tokens', icon('street-view', 'Add selected tokens'))}</div></div>
       <div class="gcs-selection"><span>${this.selection.size} selected across both rosters · ${visible.length} shown</span><div>${btn('select', 'Select visible')}${btn('clear', 'Clear selection')}</div></div>
-      <div class="gcs-panels"><div class="gcs-grid" id="gcs-characters" data-section="characters" role="region" aria-label="Characters"><table class="gcs-table" style="min-width:${layout.minWidth}px"><colgroup>${layout.widths.map((width) => `<col style="width:${width}%">`).join('')}</colgroup><thead><tr><th class="gcs-select-col"><span class="gcs-sr">Select</span></th><th class="gcs-name-col">Character</th>${this.prefs.columns.map((c) => `<th>${esc(COLUMNS[c])}</th>`).join('')}<th>${esc(active?.label || 'Check')}<small>Sheet value</small></th><th>Adjust</th><th><span class="gcs-sr">Actions</span></th></tr></thead>
-      <tbody>${rendered.join('') || `<tr><td colspan="${this.prefs.columns.length + 5}"><div class="gcs-empty">${icon('users')}<h3>${this.prefs.roster.length ? 'No characters in this view' : 'Add your cast'}</h3><p>${this.prefs.roster.length ? 'Change the roster tab or Show filter to see your cast.' : 'Drag actors or tokens here, or use the buttons above.'}</p></div></td></tr>`}</tbody></table></div>
+      <div class="gcs-panels"><div class="gcs-grid" id="gcs-characters" data-section="characters" role="region" aria-label="Characters"><table class="gcs-table" style="min-width:${layout.minWidth}px"><colgroup>${layout.widths.map((width) => `<col style="width:${width}%">`).join('')}</colgroup><thead><tr><th class="gcs-select-col"><span class="gcs-sr">Select</span></th><th class="gcs-name-col">Character</th>${shown(
+        this.prefs.columns,
+      )
+        .map((c) => `<th>${esc(COLUMNS[c])}</th>`)
+        .join(
+          '',
+        )}<th>${esc(active?.label || 'Check')}<small>Sheet value</small></th><th>Adjust</th><th><span class="gcs-sr">Actions</span></th></tr></thead>
+      <tbody>${rendered.join('') || `<tr><td colspan="${shown(this.prefs.columns).length + 5}"><div class="gcs-empty">${icon('users')}<h3>${this.prefs.roster.length ? 'No characters in this view' : 'Add your cast'}</h3><p>${this.prefs.roster.length ? 'Change the roster tab or Show filter to see your cast.' : 'Drag actors or tokens here, or use the buttons above.'}</p></div></td></tr>`}</tbody></table></div>
       <div class="gcs-divider" data-divider="0" role="separator" tabindex="0" aria-label="Resize Characters and Group actions" aria-orientation="horizontal" aria-controls="gcs-characters gcs-group-actions" title="Drag to resize; use Up and Down arrow keys"></div>
       <div class="gcs-action-area" id="gcs-group-actions" data-section="actions" role="region" aria-label="Group actions"><div class="gcs-action-title"><strong>Group actions</strong><span class="gcs-target-count">${esc(this.scopeDescription())}</span></div>
       <div class="gcs-section-body"><div class="gcs-controls"><label>Apply to<select data-draft="scope">${[
@@ -440,7 +451,7 @@ export class GMControlSheet extends App {
   }
   rowHTML({ entry, actor, token }, shortcut, check, effects = [], effectsError = '') {
     if (!actor)
-      return `<tr class="gcs-missing"><td></td><td colspan="${this.prefs.columns.length + 3}">Missing: ${esc(entry.name || entry.uuid)}</td><td>${btn('remove', icon('trash'), `data-id="${entry.id}" title="Remove missing entry"`)}</td></tr>`;
+      return `<tr class="gcs-missing"><td></td><td colspan="${shown(this.prefs.columns).length + 3}">Missing: ${esc(entry.name || entry.uuid)}</td><td>${btn('remove', icon('trash'), `data-id="${entry.id}" title="Remove missing entry"`)}</td></tr>`;
     const tokenImage = token?.texture?.src || actor.prototypeToken?.texture?.src;
     const dual = tokenImage && tokenImage !== actor.img;
     const status = collection(actor.statuses)
@@ -452,10 +463,18 @@ export class GMControlSheet extends App {
         ),
       )
       .join(', ');
+    let funds;
+    if (this.prefs.columns.some((c) => c.startsWith('funds')))
+      try {
+        funds = walletApi()?.finances(actor);
+      } catch {
+        funds = null;
+      }
     const values = Object.fromEntries(
-      this.prefs.columns.map((c) => {
+      shown(this.prefs.columns).map((c) => {
         let value;
-        if (['HP', 'FP'].includes(c))
+        if (c.startsWith('funds')) value = funds?.[c] ?? '-';
+        else if (['HP', 'FP'].includes(c))
           value = `${actor.system[c]?.value ?? '—'} / ${actor.system[c]?.max ?? '—'}`;
         else if (['ST', 'DX', 'IQ', 'HT', 'PER', 'WILL'].includes(c))
           value = attr(actor.system, `attributes.${c}.value`);
@@ -488,7 +507,12 @@ export class GMControlSheet extends App {
       ${castingEffectBadges(effects)}${effectsError ? `<small class="gcs-muted">${esc(effectsError)}</small>` : ''}
       ${alerts.length ? `<div class="gcs-condition-chips">${alerts.map((a) => `<span class="gcs-alert-${a.severity}" title="${esc(a.detail)}">${esc(a.label)}</span>`).join('')}</div>` : ''}
       ${mods.length ? `<div class="gcs-mod-chips">${mods.map((m) => `<span title="${esc(m.checks === 'all' ? 'All control-sheet checks' : m.checks.join(', '))}">${esc(signed(m.value))} ${esc(m.name)}</span>`).join('')}</div>` : ''}</td>
-      ${this.prefs.columns.map((c) => `<td class="${['posture', 'maneuver', 'conditions'].includes(c) ? 'gcs-text-stat' : 'gcs-number'} ${alerts.find((a) => a.stat === c) ? 'gcs-resource-alert' : ''}">${esc(values[c])}</td>`).join('')}
+      ${shown(this.prefs.columns)
+        .map(
+          (c) =>
+            `<td class="${['posture', 'maneuver', 'conditions'].includes(c) ? 'gcs-text-stat' : 'gcs-number'} ${alerts.find((a) => a.stat === c) ? 'gcs-resource-alert' : ''}">${c.startsWith('funds') ? btn('wallet', esc(values[c]), `data-id="${entry.id}" title="${esc(funds?.hint || 'Open wallet')}"`) : esc(values[c])}</td>`,
+        )
+        .join('')}
       <td class="gcs-check-cell">${checkCell}${tooltip ? `<small title="${esc(tooltip)}">${signed(applicable.reduce((n, m) => n + m.value, 0))} assigned</small>` : ''}</td>
       <td class="gcs-adjust-cell"><input class="gcs-adjust" type="number" min="-100" max="100" step="1" value="${esc(entry.adjustment || 0)}" data-adjust="${entry.id}" aria-label="Individual roll adjustment for ${esc(actor.name)}"></td>
       <td><div class="gcs-row-tools">${btn('locate', icon('location-crosshairs'), `data-id="${entry.id}" title="Locate token" aria-label="Locate token"`)}${btn('edit', icon('ellipsis-vertical'), `data-id="${entry.id}" title="Character options" aria-label="Character options"`)}</div></td></tr>`;
@@ -550,6 +574,11 @@ export class GMControlSheet extends App {
       this.selection.delete(id);
       await this.save();
       return this.render({ force: true });
+    }
+    if (action === 'wallet') {
+      const row = await this.checkedRow(id);
+      if (row?.actor) return walletApi()?.open(row.actor);
+      return;
     }
     if (action === 'sheet') {
       const row = await this.checkedRow(id);
@@ -1050,6 +1079,7 @@ export class GMControlSheet extends App {
       'Configure control sheet',
       '<strong>Visible statistics</strong><div class="gcs-choice-list gcs-two-col">' +
         Object.entries(COLUMNS)
+          .filter(([key]) => !key.startsWith('funds') || walletApi())
           .map(([k, v]) => checkbox('columns', k, v, this.prefs.columns.includes(k)))
           .join('') +
         '</div>' +
@@ -1120,7 +1150,10 @@ export class GMControlSheet extends App {
         throw new Error('Shortcut labels must be unique within each roster.');
     }
     if (data.get('resetSectionSizes')) this.prefs.sectionSizes = null;
-    this.prefs.columns = data.getAll('columns');
+    this.prefs.columns = [
+      ...data.getAll('columns'),
+      ...(walletApi() ? [] : this.prefs.columns.filter((c) => c.startsWith('funds'))),
+    ];
     this.prefs.shortcuts = shortcuts;
     this.prefs.highlightConditions = !!data.get('highlightConditions');
     this.prefs.showCastingEffects = !!data.get('showCastingEffects');

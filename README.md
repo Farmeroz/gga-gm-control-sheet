@@ -1,5 +1,9 @@
 # GGA GM Control Sheet
 
+## 0.5.2 - Optional Wallet Assistant integration
+
+When Wallet Assistant 0.1.1 or later is active, open Configure to select Available, Holdings, Coin weight and Pending. Click a financial value to open that character's wallet. The party totals follow Wallet membership even if you filter the roster. Wallet Assistant is optional.
+
 ## 0.5.1 – GGA 0.18.28 compatibility
 
 Fright Checks enforce the Rule of 14 (GURPS 4e, p. B360) through the modifier handler used by your GGA version. Earlier 0.18.x releases retain the original handler.

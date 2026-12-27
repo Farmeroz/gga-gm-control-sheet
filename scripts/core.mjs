@@ -25,6 +25,10 @@ export const COLUMNS = {
   posture: 'Posture',
   maneuver: 'Manoeuvre',
   conditions: 'Conditions',
+  fundsAvailable: 'Available',
+  fundsTotal: 'Holdings',
+  fundsWeight: 'Coin weight',
+  fundsPending: 'Pending',
 };
 export const DEFAULT_COLUMNS = ['HP', 'FP', 'PER', 'WILL', 'move', 'dodge', 'conditions'];
 export const escapeHTML = (value) =>
@@ -71,7 +75,13 @@ export function tableLayout(columns) {
     36,
     240,
     ...columns.map((c) =>
-      ['HP', 'FP'].includes(c) ? 88 : ['posture', 'maneuver', 'conditions'].includes(c) ? 116 : 64,
+      c.startsWith('funds')
+        ? 114
+        : ['HP', 'FP'].includes(c)
+          ? 88
+          : ['posture', 'maneuver', 'conditions'].includes(c)
+            ? 116
+            : 64,
     ),
     116,
     80,
